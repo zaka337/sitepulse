@@ -14,10 +14,13 @@ It needs no browser and no account, makes a handful of requests (the page, `robo
 $ npx sitepulse example.com
 
 sitepulse report: https://example.com/
-Score 67/100 (grade D)   14 passed, 11 to improve, 4 failed, 6 skipped   0.4 s
+(asked for https://example.com)
+Score 68/100 (grade D)   15 passed, 11 to improve, 4 failed, 6 skipped   0.5 s
 
-Security  55/100
+Security  57/100
   pass  Served over HTTPS: The page is served over HTTPS.
+  FAIL  HTTP redirects to HTTPS: http:// serves the page without redirecting, so people can stay on the unencrypted version.
+        fix: Redirect all HTTP requests to HTTPS with a 301 or 308.
   FAIL  Strict-Transport-Security (HSTS): No Strict-Transport-Security header.
         fix: Send `Strict-Transport-Security: max-age=31536000; includeSubDomains` on every HTTPS response.
   warn  Content-Security-Policy: No Content-Security-Policy header.
