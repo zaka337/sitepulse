@@ -133,10 +133,10 @@ Quantum computers that could break today's key exchanges do not exist yet, but t
 | Picks X25519MLKEM768 | pass |
 | TLS 1.3, but a classic group (x25519, secp256r1, secp384r1) | warning, with the fix |
 | No TLS 1.3 at all | warning (the hybrid needs TLS 1.3) |
-| Answers a small hello but not the larger one browsers send with the post-quantum key share | warning (some firewalls and old load balancers cut large handshake packets) |
+| Answers a small hello but not a browser-sized one (about 2 KB, because it carries the post-quantum key share) | warning (some firewalls and old load balancers cut handshake packets that do not fit in one) |
 | Does not answer, is not a TLS server, the page is not HTTPS, the host is an IP address, the port is not 443 | skipped, with the reason (a scan never fails because of this check) |
 
-What a pass does and does not say: it says this server, answering this kind of hello, uses the hybrid key exchange. It does not say the site is "quantum safe". It looks at the key exchange only (certificate signatures are classical everywhere today, because no browser accepts post-quantum certificates yet), at TLS over TCP only (not HTTP/3), and at the one server that answered (a CDN has many). A verdict is a snapshot: hosts change what they offer. The check weighs 2 points, so on a normal scan a warning costs under one point of the 0 to 100 score.
+What a pass does and does not say: it says this server, answering this kind of hello, uses the hybrid key exchange. It does not say the site is "quantum safe". It looks at the key exchange only (the signatures on certificates are still classical on nearly every site; post-quantum signatures are only beginning to be deployed), at TLS over TCP only (not HTTP/3), and at the one server that answered (a CDN has many). A verdict is a snapshot: hosts change what they offer. The check weighs 2 points, so on a normal scan a warning costs under one point of the 0 to 100 score.
 
 ## Safety
 
@@ -172,7 +172,7 @@ What this does not protect against: you pointing the tool at someone else's publ
 - Time to first byte is measured from where the scan runs, once, so treat it as a hint.
 - The link check is a sample (12 by default, 30 at most), not a crawl.
 - It does not detect HTTP/2 or HTTP/3.
-- The post-quantum check reads one TLS connection's first reply, so it describes the server that answered (not every server behind a CDN), only the key exchange (not certificates), and only TLS over TCP. The hello it sends carries a well-formed but random ML-KEM key, because it never completes a handshake; a server that rejects such a key would be reported as having trouble with the larger hello.
+- The post-quantum check reads one TLS connection's first reply, so it describes the server that answered (not every server behind a CDN), only the key exchange (not certificates), and only TLS over TCP. The hello it sends carries a well-formed but random ML-KEM key, because it never completes a handshake, and is padded to a browser's size (about 2 KB, which crosses two TCP packets on an ordinary network path); a server that rejects such a key would be reported as having trouble with the larger hello.
 - The checks encode common good practice. A site can have a good reason to deviate (an intentionally `noindex` staging site), so read a warning as "worth a look", not as an error.
 
 ## Development

@@ -16,9 +16,10 @@ import { assertAllowedUrl, createGuardedLookup, type Resolver } from "./guard.js
    dependency, and works the same on every Node the package supports.
 
    What it sends: what a browser sends (TLS 1.3, the groups X25519MLKEM768, x25519, secp256r1 and secp384r1, key shares
-   for the first two), so the answer is "what a browser would get". The ML-KEM key in it is well formed (768 numbers
-   below 3329, packed as FIPS 203 says, plus a seed) but made of random numbers: the handshake is never completed, so no
-   private key is needed. If a server ever rejects it, this is the one place to change (see mlkem768EncapsulationKey).
+   for the first two, and a hello of a browser's size, about 2 KB, so that it also crosses two TCP packets), so the answer
+   is "what a browser would get". The ML-KEM key in it is well formed (768 numbers below 3329, packed as FIPS 203 says,
+   plus a seed) but made of random numbers: the handshake is never completed, so no private key is needed. If a server
+   ever rejects it, this is the one place to change (see mlkem768EncapsulationKey).
 
    What it does to the server: one TCP connection, one hello, a read of the first reply, then the connection is closed.
    A second, smaller hello is sent only when the first one got no usable answer, to tell "does not answer at all" from
@@ -58,6 +59,7 @@ const EXT_SERVER_NAME = 0x0000;
 const EXT_SUPPORTED_GROUPS = 0x000a;
 const EXT_SIGNATURE_ALGORITHMS = 0x000d;
 const EXT_SUPPORTED_VERSIONS = 0x002b;
+const EXT_PADDING = 0x0015;
 const EXT_PSK_KEY_EXCHANGE_MODES = 0x002d;
 const EXT_KEY_SHARE = 0x0033;
 const TLS_1_2 = 0x0303;
@@ -89,6 +91,16 @@ type Random = (size: number) => Buffer;
 
 const MLKEM_Q = 3329;
 export const MLKEM768_ENCAPSULATION_KEY_BYTES = 1184;
+
+/**
+ * How big the large hello is, in bytes (the whole record). A browser's hello with a post-quantum key share is about 2 KB:
+ * Chrome 158 sends 1981 bytes, because besides the 1216-byte key share it carries a dozen extensions this probe has no use
+ * for (encrypted client hello, ALPN, compressed certificates...). That is more than fits in one TCP segment on an ordinary
+ * 1500-byte path, so the hello travels in two packets, and a server, firewall or load balancer that cannot put the two
+ * back together fails for the browser. The probe has to meet the same trouble, so its large hello is brought to the same
+ * size with the padding extension (RFC 7685: zero bytes that every server must ignore).
+ */
+export const BROWSER_HELLO_BYTES = 1980;
 
 /**
  * A well-formed ML-KEM-768 encapsulation key (FIPS 203): 3 polynomials of 256 numbers, each below q = 3329 and packed 12
@@ -132,7 +144,10 @@ export interface HelloOptions {
   random?: Random;
 }
 
-/** The first bytes a TLS 1.3 client sends: one handshake record holding a ClientHello that looks like a browser's. */
+/**
+ * The first bytes a TLS 1.3 client sends: one handshake record holding a ClientHello that looks like a browser's. With the
+ * post-quantum group (the default) it is the large hello, BROWSER_HELLO_BYTES long; without, the small one (about 200 bytes).
+ */
 export function buildClientHello(o: HelloOptions): Buffer {
   const random: Random = o.random ?? ((size) => randomBytes(size));
   const pq = o.pq ?? true;
@@ -143,24 +158,33 @@ export function buildClientHello(o: HelloOptions): Buffer {
     ? [keyShare(GROUP.X25519MLKEM768, Buffer.concat([mlkem768EncapsulationKey(random), x25519])), keyShare(GROUP.x25519, x25519)]
     : [keyShare(GROUP.x25519, x25519)];
 
-  const extensions = Buffer.concat([
+  const extensions = [
     extension(EXT_SERVER_NAME, vec16(Buffer.concat([u8(0), vec16(name)]))),
     extension(EXT_SUPPORTED_GROUPS, vec16(Buffer.concat(groups.map((g) => u16(g))))),
     extension(EXT_SIGNATURE_ALGORITHMS, vec16(Buffer.concat(SIGNATURE_ALGORITHMS.map((s) => u16(s))))),
     extension(EXT_SUPPORTED_VERSIONS, vec8(u16(TLS_1_3))),
     extension(EXT_PSK_KEY_EXCHANGE_MODES, vec8(u8(1))), // psk_dhe_ke: what browsers send
     extension(EXT_KEY_SHARE, vec16(Buffer.concat(shares))),
-  ]);
-  const body = Buffer.concat([
-    u16(TLS_1_2), // legacy_version: always 1.2 in a TLS 1.3 hello; the real version is in supported_versions
-    random(32),
-    vec8(random(32)), // legacy_session_id: random, as browsers send it
-    vec16(Buffer.concat(CIPHER_SUITES.map((c) => u16(c)))),
-    vec8(u8(0)), // legacy_compression_methods: "null" only
-    vec16(extensions),
-  ]);
-  const handshake = Buffer.concat([u8(HANDSHAKE_CLIENT_HELLO), u24(body.length), body]);
-  return Buffer.concat([u8(RECORD_HANDSHAKE), u16(0x0301), vec16(handshake)]); // 0x0301 in the record header: what browsers send
+  ];
+  const helloRandom = random(32);
+  const sessionId = random(32); // legacy_session_id: random, as browsers send it
+  const record = (list: Buffer[]): Buffer => {
+    const body = Buffer.concat([
+      u16(TLS_1_2), // legacy_version: always 1.2 in a TLS 1.3 hello; the real version is in supported_versions
+      helloRandom,
+      vec8(sessionId),
+      vec16(Buffer.concat(CIPHER_SUITES.map((c) => u16(c)))),
+      vec8(u8(0)), // legacy_compression_methods: "null" only
+      vec16(Buffer.concat(list)),
+    ]);
+    const handshake = Buffer.concat([u8(HANDSHAKE_CLIENT_HELLO), u24(body.length), body]);
+    return Buffer.concat([u8(RECORD_HANDSHAKE), u16(0x0301), vec16(handshake)]); // 0x0301 in the record header: what browsers send
+  };
+
+  const plain = record(extensions);
+  const room = BROWSER_HELLO_BYTES - plain.length - 4; // 4 bytes of extension header
+  // the padding goes last, as RFC 7685 asks; a name long enough to leave no room (none that is valid does) gets none
+  return pq && room >= 0 ? record([...extensions, extension(EXT_PADDING, Buffer.alloc(room))]) : plain;
 }
 
 /* ---------- reading the reply ---------- */

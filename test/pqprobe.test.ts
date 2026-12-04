@@ -5,6 +5,7 @@ import tls from "node:tls";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Resolver } from "../src/net/guard.js";
 import {
+  BROWSER_HELLO_BYTES,
   GROUP,
   HELLO_RETRY_RANDOM,
   MLKEM768_ENCAPSULATION_KEY_BYTES,
@@ -185,7 +186,7 @@ describe("buildClientHello", () => {
     expect(h.signatureAlgorithms).toContain(0x0804); // rsa_pss_rsae_sha256: what most certificates need
     expect(h.signatureAlgorithms).toContain(0x0403); // ecdsa_secp256r1_sha256
     expect(h.pskModes).toEqual([1]);
-    expect([...h.extensions.keys()].sort((a, b) => a - b)).toEqual([0x0000, 0x000a, 0x000d, 0x002b, 0x002d, 0x0033]);
+    expect([...h.extensions.keys()].sort((a, b) => a - b)).toEqual([0x0000, 0x000a, 0x000d, 0x0015, 0x002b, 0x002d, 0x0033]); // 0x0015 is the padding
   });
 
   it("carries key shares for the hybrid group (1184 + 32 bytes) and x25519 (32 bytes), sharing one X25519 key", () => {
@@ -212,9 +213,29 @@ describe("buildClientHello", () => {
     expect(h.consumed).toBe(small.length);
     expect(h.groups).toEqual([GROUP.x25519, GROUP.secp256r1, GROUP.secp384r1]);
     expect(h.shares.map((s) => s.group)).toEqual([GROUP.x25519]);
+    expect(h.extensions.has(0x0015)).toBe(false); // no padding: this is the small hello, about 200 bytes
     expect(small.length).toBeLessThan(400);
-    expect(build().length).toBeGreaterThan(1400); // the large hello is what spans two TCP packets
-    expect(build().length).toBeLessThan(16384); // but still fits one TLS record
+  });
+
+  it("makes the large hello the size of a browser's (1980 bytes, Chrome 158 sends 1981), so that it crosses two TCP packets", () => {
+    expect(BROWSER_HELLO_BYTES).toBe(1980);
+    for (const host of ["a.io", "example.com", "www.a-rather-long-subdomain.example-company.co.uk", `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(55)}.com`]) {
+      const bytes = build({ host });
+      expect(bytes).toHaveLength(BROWSER_HELLO_BYTES); // whatever the name, so the size does not give a name away or vary with it
+      expect(bytes.length).toBeGreaterThan(1500); // more than one packet holds on an ordinary 1500-byte path (1460 or 1440 bytes of data)
+      expect(bytes.length).toBeLessThan(16384); // but still one TLS record
+      expect(parseClientHello(bytes).consumed).toBe(bytes.length);
+    }
+  });
+
+  it("pads with the padding extension: the last extension, all zero bytes, filling the hello to that size", () => {
+    const h = parseClientHello(build());
+    expect(h.extensionOrder.at(-1)).toBe(0x0015); // RFC 7685 puts it last
+    const padding = h.extensions.get(0x0015)!;
+    expect(padding.length).toBeGreaterThan(0);
+    expect(padding.every((b) => b === 0)).toBe(true);
+    // and it is only padding: the six real extensions are the same with and without it
+    expect(h.extensionOrder.slice(0, -1)).toEqual(parseClientHello(build({ pq: false })).extensionOrder);
   });
 
   it("leaves the trailing dot of a fully qualified name out of the server name", () => {

@@ -205,7 +205,7 @@ export const securityChecks: CheckDef[] = [
     category: "security",
     title: "Post-quantum key exchange",
     description:
-      "Whether the server's TLS 1.3 handshake picks the hybrid post-quantum key exchange X25519MLKEM768 (ML-KEM, NIST FIPS 203) when a current browser offers it. Traffic recorded today under a classic key exchange could be decrypted later by a quantum computer. It looks at the key exchange only: certificates stay classical everywhere for now.",
+      "Whether the server's TLS 1.3 handshake picks the hybrid post-quantum key exchange X25519MLKEM768 (ML-KEM, NIST FIPS 203) when a current browser offers it. Traffic recorded today under a classic key exchange could be decrypted later by a quantum computer. It looks at the key exchange only, not the certificate: the signatures on certificates are still classical on nearly every site.",
     weight: 2,
     needs: ["pq"],
     run: (c) => {
@@ -225,8 +225,8 @@ export const securityChecks: CheckDef[] = [
           return warn("The server does not offer TLS 1.3, and the post-quantum key exchange needs TLS 1.3.", "Enable TLS 1.3 at your host or CDN. On nginx, that is `ssl_protocols TLSv1.2 TLSv1.3;` with OpenSSL 1.1.1 or newer.");
         case "mishandled":
           return warn(
-            "The server answered a small TLS 1.3 hello but not the larger one that browsers send with a post-quantum key share.",
-            "Update the TLS software or load balancer in front of the site, and check for a firewall that cuts off large handshake packets: current browsers send the larger hello by default.",
+            "The server answered a small TLS 1.3 hello but not a browser-sized one (about 2 KB, because it carries a post-quantum key share).",
+            "Update the TLS software or load balancer in front of the site, and check for a firewall that cuts off large handshake packets: current browsers send a hello this big by default.",
           );
       }
     },
