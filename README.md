@@ -171,4 +171,4 @@ Layout: `src/net/guard.ts` and `src/net/fetcher.ts` (the safe HTTP client), `src
 
 ## License
 
-MIT. By [Zaka Ullah Waheed](https://zaka-portfolio-two.vercel.app).
+MIT. By [Zaka Ullah Waheed](https://zakaullahwaheed.com).

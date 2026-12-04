@@ -4,7 +4,7 @@
   "description": "Quick website health check from the command line, an MCP server for AI assistants, or a library: security headers, SEO basics, performance hints, accessibility basics and broken links, in a few seconds with no browser.",
   "type": "module",
   "license": "MIT",
-  "author": "Zaka Ullah Waheed <zakas2379@gmail.com> (https://zaka-portfolio-two.vercel.app)",
+  "author": "Zaka Ullah Waheed <zakas2379@gmail.com> (https://zakaullahwaheed.com)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zaka337/sitepulse.git"
