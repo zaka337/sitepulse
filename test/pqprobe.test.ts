@@ -452,6 +452,17 @@ describe("probeKeyExchange against fake servers", () => {
     await vi.waitFor(() => expect(srv.open()).toBe(0)); // the probe hung up after the first reply
   });
 
+  it("sends with Nagle's algorithm off, as a browser does, so the two packets of the large hello leave together", async () => {
+    const spy = vi.spyOn(net.Socket.prototype, "setNoDelay");
+    try {
+      const srv = await fake(realistic(true));
+      await ask(srv);
+      expect(spy).toHaveBeenCalledWith(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("says classic for a server that picks x25519, with one connection", async () => {
     const srv = await fake(realistic(false));
     expect(await ask(srv)).toEqual({ verdict: "classic", group: GROUP.x25519, groupName: "x25519" });

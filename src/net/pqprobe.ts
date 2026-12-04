@@ -279,6 +279,7 @@ function attempt(hello: Buffer, host: string, port: number, o: AttemptOptions): 
     let connected = false;
     let received = Buffer.alloc(0);
     const socket = net.connect({ host, port, lookup: createGuardedLookup(!!o.allowPrivate, o.resolver) as never });
+    socket.setNoDelay(true); // as a browser does: both packets of the large hello leave at once, the second not held back until the first is acknowledged
 
     function finish(fn: () => void) {
       if (done) return;
