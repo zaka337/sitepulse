@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHECKS } from "../src/checks/index.js";
 import type { Fetched } from "../src/net/fetcher.js";
+import type { PqProbe } from "../src/checks/types.js";
 import { parseCookie, parseCsp } from "../src/checks/security.js";
 import { page, run } from "./helpers.js";
 
@@ -160,6 +161,59 @@ describe("security", () => {
     expect(status("sec-server-leak", { headers: { server: "nginx/1.18.0" } })).toBe("warn");
     expect(status("sec-server-leak", { headers: { "x-powered-by": "Express" } })).toBe("warn");
     expect(status("sec-server-leak", {})).toBe("pass");
+  });
+
+  describe("sec-pq-kex", () => {
+    const ask = (pq?: PqProbe, url = "https://example.com/") => run("sec-pq-kex", { url, extras: pq ? { pq } : {} });
+    const hybrid: PqProbe = { ok: true, verdict: "pq", group: 0x11ec, groupName: "X25519MLKEM768" };
+
+    it("passes when the server picked the post-quantum hybrid group", () => {
+      const o = ask(hybrid);
+      expect(o.status).toBe("pass");
+      expect(o.message).toContain("X25519MLKEM768");
+    });
+
+    it("warns, with a fix, when TLS 1.3 works but the group is a classic one", () => {
+      const o = ask({ ok: true, verdict: "classic", group: 0x1d, groupName: "x25519" });
+      expect(o.status).toBe("warn");
+      expect(o.message).toContain("x25519");
+      expect(o.fix).toContain("X25519MLKEM768");
+    });
+
+    it("warns, with a fix, when the server does not offer TLS 1.3", () => {
+      const o = ask({ ok: true, verdict: "no-tls13" });
+      expect(o.status).toBe("warn");
+      expect(o.message).toContain("TLS 1.3");
+      expect(o.fix).toContain("TLS 1.3");
+    });
+
+    it("warns, with a fix, when only the small hello was answered", () => {
+      const o = ask({ ok: true, verdict: "mishandled", group: 0x1d, groupName: "x25519" });
+      expect(o.status).toBe("warn");
+      expect(o.fix).toBeTruthy();
+    });
+
+    it("is skipped, never failed, when the server could not be asked, and says why", () => {
+      const o = ask({ ok: false, error: "the server did not answer like a TLS server" });
+      expect(o.status).toBe("skip");
+      expect(o.message).toContain("did not answer like a TLS server");
+    });
+
+    it("is skipped when nothing was probed, and when the site is not on HTTPS", () => {
+      expect(ask(undefined).status).toBe("skip");
+      expect(ask(hybrid, "http://example.com/").status).toBe("skip");
+    });
+
+    it("never fails the page, whatever the answer", () => {
+      for (const pq of [hybrid, { ok: true, verdict: "classic", group: 0x1d, groupName: "x25519" }, { ok: true, verdict: "no-tls13" }, { ok: true, verdict: "mishandled" }, { ok: false, error: "x" }] as PqProbe[]) {
+        expect(ask(pq).status).not.toBe("fail");
+      }
+    });
+
+    it("asks the scanner for the probe, and nothing else", () => {
+      expect(CHECKS.find((c) => c.id === "sec-pq-kex")?.needs).toEqual(["pq"]);
+      expect(CHECKS.filter((c) => c.needs?.includes("pq")).map((c) => c.id)).toEqual(["sec-pq-kex"]);
+    });
   });
 
   it("parseCsp and parseCookie", () => {

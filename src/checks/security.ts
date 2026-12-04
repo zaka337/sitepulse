@@ -201,6 +201,37 @@ export const securityChecks: CheckDef[] = [
     },
   },
   {
+    id: "sec-pq-kex",
+    category: "security",
+    title: "Post-quantum key exchange",
+    description:
+      "Whether the server's TLS 1.3 handshake picks the hybrid post-quantum key exchange X25519MLKEM768 (ML-KEM, NIST FIPS 203) when a current browser offers it. Traffic recorded today under a classic key exchange could be decrypted later by a quantum computer. It looks at the key exchange only: certificates stay classical everywhere for now.",
+    weight: 2,
+    needs: ["pq"],
+    run: (c) => {
+      if (!c.isHttps) return skip("The site is not on HTTPS, so there is no TLS connection to check.");
+      const p = c.extras.pq;
+      if (!p) return skip("Not checked.");
+      if (!p.ok) return skip(`Not checked (${p.error}).`);
+      switch (p.verdict) {
+        case "pq":
+          return pass(`The server picked the post-quantum hybrid key exchange (${p.groupName}) in a handshake like a current browser's.`);
+        case "classic":
+          return warn(
+            `TLS 1.3 works, but the server picked a classic key exchange (${p.groupName}) instead of the post-quantum hybrid (X25519MLKEM768) that current browsers offer first.`,
+            "Turn on X25519MLKEM768 at your host or CDN and let it be chosen first. On your own server, a TLS library that supports it (for example OpenSSL 3.5 or newer, or Go 1.24 or newer) is needed.",
+          );
+        case "no-tls13":
+          return warn("The server does not offer TLS 1.3, and the post-quantum key exchange needs TLS 1.3.", "Enable TLS 1.3 at your host or CDN. On nginx, that is `ssl_protocols TLSv1.2 TLSv1.3;` with OpenSSL 1.1.1 or newer.");
+        case "mishandled":
+          return warn(
+            "The server answered a small TLS 1.3 hello but not the larger one that browsers send with a post-quantum key share.",
+            "Update the TLS software or load balancer in front of the site, and check for a firewall that cuts off large handshake packets: current browsers send the larger hello by default.",
+          );
+      }
+    },
+  },
+  {
     id: "sec-server-leak",
     category: "security",
     title: "Server version not disclosed",

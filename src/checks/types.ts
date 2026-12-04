@@ -1,4 +1,5 @@
 import type { Fetched } from "../net/fetcher.js";
+import type { KeyExchange } from "../net/pqprobe.js";
 import type { Root } from "../html.js";
 import type { Category, ScanOptions, Status } from "../types.js";
 
@@ -7,6 +8,9 @@ import type { Category, ScanOptions, Status } from "../types.js";
 
 /** The answer of a request made for a check (robots.txt, the sitemap...): got an answer, or an error to report */
 export type Probe = { ok: true; res: Fetched } | { ok: false; error: string };
+
+/** What the TLS probe found out about the server's key exchange, or why it could not be asked (see net/pqprobe.ts) */
+export type PqProbe = ({ ok: true } & KeyExchange) | { ok: false; error: string };
 
 export type LinkKind = "ok" | "broken" | "blocked" | "skipped";
 export interface LinkProbe {
@@ -33,6 +37,7 @@ export interface Ctx {
     httpVariant?: Probe;
     favicon?: Probe;
     links?: LinkProbe[];
+    pq?: PqProbe;
   };
 }
 

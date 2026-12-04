@@ -2,13 +2,13 @@
 
 A quick health check for any website. One command (or one tool call from an AI assistant) fetches a page and tells you, with a score and a fix for each finding:
 
-- **Security**: HTTPS, HSTS, Content-Security-Policy, clickjacking and MIME-sniffing protection, cookie flags, mixed content
+- **Security**: HTTPS, HSTS, Content-Security-Policy, clickjacking and MIME-sniffing protection, cookie flags, mixed content, post-quantum key exchange
 - **SEO**: title, description, headings, canonical address, language, social tags, robots.txt, sitemap, structured data
 - **Performance**: server response time, compression, page size, redirect chains
 - **Accessibility**: alt text, form labels, link and button names, heading order, pinch zoom, landmarks
 - **Links**: a sample of the page's links, checked for ones that are broken
 
-It needs no browser and no account, makes a handful of requests (the page, `robots.txt`, the sitemap, a sample of links), changes nothing on the site, and finishes in a few seconds.
+It needs no browser and no account, makes a handful of requests (the page, `robots.txt`, the sitemap, a sample of links, and one TLS connection opened and closed to read the server's key exchange), changes nothing on the site, and finishes in a few seconds.
 
 ```text
 $ npx sitepulse example.com
@@ -110,7 +110,7 @@ console.log(formatMarkdown(report));
 
 | Category | Checks |
 |---|---|
-| Security (11) | HTTPS, HTTP-to-HTTPS redirect, HSTS, Content-Security-Policy (and whether it is weak), `nosniff`, clickjacking protection, Referrer-Policy, Permissions-Policy, cookie flags, mixed content, server version disclosure |
+| Security (12) | HTTPS, HTTP-to-HTTPS redirect, HSTS, Content-Security-Policy (and whether it is weak), `nosniff`, clickjacking protection, Referrer-Policy, Permissions-Policy, cookie flags, mixed content, post-quantum key exchange, server version disclosure |
 | SEO (13) | Status 200, title, meta description, one `h1`, canonical, `lang`, viewport, Open Graph tags, `noindex`, robots.txt (and that it does not block everything), XML sitemap (found through robots.txt too), JSON-LD validity, favicon |
 | Performance (4) | Time to first byte, compression, HTML size, redirect chain |
 | Accessibility (6) | Image alt text, form labels, link and button names, heading order, pinch zoom not disabled, `main` landmark |
@@ -123,6 +123,20 @@ console.log(formatMarkdown(report));
 Every check has a weight (HTTPS counts 10, a favicon counts 1). A pass earns all of its weight, a warning half, a failure none. A check that does not apply (no forms on the page, so nothing to label) is left out of the arithmetic instead of counting for or against. The score is points earned out of points possible, 0 to 100, for the whole scan and for each category. Grades: A from 90, B from 80, C from 70, D from 55.
 
 The weights are opinions. They are all in one place per check (`src/checks/`), so changing what matters to you is a one-line edit.
+
+### The post-quantum check
+
+Quantum computers that could break today's key exchanges do not exist yet, but traffic can be recorded now and decrypted later ("harvest now, decrypt later"). Current browsers therefore offer a hybrid key exchange, X25519MLKEM768 (the classic X25519 combined with ML-KEM-768, NIST FIPS 203), and a server that supports it picks it. The check opens one TLS 1.3 connection, sends the first message a browser sends (the hello, with that group first), reads which group the server picked in its first reply, and closes the connection. No handshake is completed and nothing is stored.
+
+| What the server does | Result |
+|---|---|
+| Picks X25519MLKEM768 | pass |
+| TLS 1.3, but a classic group (x25519, secp256r1, secp384r1) | warning, with the fix |
+| No TLS 1.3 at all | warning (the hybrid needs TLS 1.3) |
+| Answers a small hello but not the larger one browsers send with the post-quantum key share | warning (some firewalls and old load balancers cut large handshake packets) |
+| Does not answer, is not a TLS server, the page is not HTTPS, the host is an IP address, the port is not 443 | skipped, with the reason (a scan never fails because of this check) |
+
+What a pass does and does not say: it says this server, answering this kind of hello, uses the hybrid key exchange. It does not say the site is "quantum safe". It looks at the key exchange only (certificate signatures are classical everywhere today, because no browser accepts post-quantum certificates yet), at TLS over TCP only (not HTTP/3), and at the one server that answered (a CDN has many). A verdict is a snapshot: hosts change what they offer. The check weighs 2 points, so on a normal scan a warning costs under one point of the 0 to 100 score.
 
 ## Safety
 
@@ -142,7 +156,9 @@ Two things make that more than a list of strings:
 
 Links found on a page are only probed if they pass the same guard, so a page cannot make the scanner touch an internal address by linking to it.
 
-Also: responses are read up to a size cap, after decompression (a tiny "compression bomb" that unpacks to gigabytes is cut off); every request has a time limit and the scan has an overall budget; no cookies or credentials are ever sent; the scanner identifies itself honestly (`sitepulse/0.1 (+https://github.com/zaka337/sitepulse)`); and it never crawls: it fetches the one page you asked for plus `robots.txt`, the sitemap, `/favicon.ico` if the page declares none, and a small sample of links.
+The post-quantum check is the one place the package opens a connection that is not an HTTP request: a raw TLS connection to the final page's host. It goes through the same guard. The name is resolved by the guarded lookup at every connection (every address must be public, and the socket connects to exactly an address that was checked), so a private name or address is refused before a single byte is sent. An IP address is never probed (the hello needs a name), a port other than 443 is refused unless you allow it, the whole probe has a time limit (5 seconds, both connections together), at most 20 KB are read, the socket is destroyed after the server's first reply, and the scan's own cancel signal is honoured. It is only made when the check is wanted, so `--only seo` makes no such connection. It is tested by attack in `test/pqprobe.test.ts`: names that resolve to a loopback, private, link-local or metadata address, or to a mix of public and private ones, are refused (a listening "tripwire" server on loopback counts any connection that slips through, and the count stays at zero), as are IP addresses, private names and other ports.
+
+Also: responses are read up to a size cap, after decompression (a tiny "compression bomb" that unpacks to gigabytes is cut off); every request has a time limit and the scan has an overall budget; no cookies or credentials are ever sent; the scanner identifies itself honestly (`sitepulse/0.1 (+https://github.com/zaka337/sitepulse)`); and it never crawls: it fetches the one page you asked for plus `robots.txt`, the sitemap, `/favicon.ico` if the page declares none, a small sample of links, and (for the post-quantum check) opens one TLS connection to the site, two at most.
 
 To scan a site you are developing, opt in: `--allow-private`, the `allowPrivate` option, or `SITEPULSE_ALLOW_PRIVATE=1` in the environment of the MCP server. The MCP tools have **no** parameter for it: the person who configures the server decides, not the model.
 
@@ -156,6 +172,7 @@ What this does not protect against: you pointing the tool at someone else's publ
 - Time to first byte is measured from where the scan runs, once, so treat it as a hint.
 - The link check is a sample (12 by default, 30 at most), not a crawl.
 - It does not detect HTTP/2 or HTTP/3.
+- The post-quantum check reads one TLS connection's first reply, so it describes the server that answered (not every server behind a CDN), only the key exchange (not certificates), and only TLS over TCP. The hello it sends carries a well-formed but random ML-KEM key, because it never completes a handshake; a server that rejects such a key would be reported as having trouble with the larger hello.
 - The checks encode common good practice. A site can have a good reason to deviate (an intentionally `noindex` staging site), so read a warning as "worth a look", not as an error.
 
 ## Development
@@ -167,7 +184,7 @@ npm run check      # type-check, run the tests, build
 
 The tests run against a real local web server and the built command-line and MCP programs (the MCP tests drive the server with the official MCP client over stdio). Nothing in the test suite touches the internet.
 
-Layout: `src/net/guard.ts` and `src/net/fetcher.ts` (the safe HTTP client), `src/checks/*.ts` (each check is a pure function of a fetched page, so each is tested with made-up pages), `src/scan.ts` (fetches what the checks need, in parallel, under a time budget), `src/score.ts`, `src/report.ts`, `src/cli.ts`, `src/mcp.ts`.
+Layout: `src/net/guard.ts` and `src/net/fetcher.ts` (the safe HTTP client), `src/net/pqprobe.ts` (the TLS key-exchange probe), `src/checks/*.ts` (each check is a pure function of a fetched page, so each is tested with made-up pages), `src/scan.ts` (fetches what the checks need, in parallel, under a time budget), `src/score.ts`, `src/report.ts`, `src/cli.ts`, `src/mcp.ts`.
 
 ## License
 

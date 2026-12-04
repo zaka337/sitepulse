@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New check (36 in all): **Post-quantum key exchange** (`sec-pq-kex`, security, weight 2). It opens one TLS 1.3 connection, sends the first message a browser sends (offering the hybrid group X25519MLKEM768 first), reads which group the server picks in its first reply, and closes the connection. A pass is X25519MLKEM768; a warning is TLS 1.3 with a classic group, no TLS 1.3, or a server that cannot cope with the larger hello; it is skipped (never failed) when the server cannot be asked. No new dependency. The probe goes through the same guard as every other request (guarded lookup at connect time, public addresses only, port 443 unless allowed, never an IP address, time and size limits) and is only made when the check is wanted.
 - Fixed: the Content-Security-Policy advice named every possible problem, whichever one was found (a site with only `'unsafe-inline'` was told to remove `'unsafe-eval'`). Each problem now has its own advice, and only the ones found are shown.
 
 ## 0.1.0

@@ -3,6 +3,7 @@ import type { Ctx, Probe } from "./checks/types.js";
 import { linksWithRel, parseHtml } from "./html.js";
 import { fetchUrl, type Fetched, type FetchOptions } from "./net/fetcher.js";
 import { assertAllowedUrl, isMissingName, normalizeInput } from "./net/guard.js";
+import { probeKeyExchange } from "./net/pqprobe.js";
 import { probeLinks } from "./probe.js";
 import { summarise } from "./score.js";
 import { CATEGORIES, ScanError, type CheckResult, type Report, type ScanErrorCode, type ScanOptions } from "./types.js";
@@ -114,6 +115,19 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Re
       : undefined,
     needs.has("links") && root && maxLinks > 0
       ? probeLinks(root, page.finalUrl, maxLinks, req).then((l) => { extras.links = l; })
+      : undefined,
+    // the TLS key-exchange probe: only for the final page's own host, which the page fetch has already been allowed to reach, and never
+    // a failure of the scan (a refused or unanswered probe becomes a skipped check with the reason)
+    needs.has("pq") && isHttps
+      ? probeKeyExchange(final.hostname, final.port ? Number(final.port) : 443, {
+          allowPrivate: options.allowPrivate,
+          allowedPorts: options.allowedPorts,
+          signal,
+          timeoutMs: Math.max(1000, Math.min(5000, deadline - Date.now())),
+        }).then(
+          (r) => { extras.pq = { ok: true, ...r }; },
+          (e) => { extras.pq = { ok: false, error: describeNetworkError(e).message }; },
+        )
       : undefined,
   ]);
 
