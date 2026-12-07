@@ -1,5 +1,7 @@
 # sitepulse
 
+[![Sitepulse MCP server on mcprush](https://mcprush.com/badge/sitepulse-mcp/compact.svg)](https://mcprush.com/to/sitepulse-mcp?ref=badge)
+
 A quick health check for any website. One command (or one tool call from an AI assistant) fetches a page and tells you, with a score and a fix for each finding:
 
 - **Security**: HTTPS, HSTS, Content-Security-Policy, clickjacking and MIME-sniffing protection, cookie flags, mixed content, post-quantum key exchange
