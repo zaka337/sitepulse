@@ -21,3 +21,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t sitepulse .
+      - name: The server answers an MCP handshake
+        run: |
+          msg='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+          reply=$(printf '%s\n' "$msg" | docker run -i --rm sitepulse | head -n 1)
+          echo "$reply"
+          echo "$reply" | grep -q '"name":"sitepulse"'
