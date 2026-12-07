@@ -193,6 +193,8 @@ The tests run against a real local web server and the built command-line and MCP
 
 Layout: `src/net/guard.ts` and `src/net/fetcher.ts` (the safe HTTP client), `src/net/pqprobe.ts` (the TLS key-exchange probe), `src/checks/*.ts` (each check is a pure function of a fetched page, so each is tested with made-up pages), `src/scan.ts` (fetches what the checks need, in parallel, under a time budget), `src/score.ts`, `src/report.ts`, `src/cli.ts`, `src/mcp.ts`.
 
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a check and what a pull request should include, and [SECURITY.md](SECURITY.md) explains how to report a vulnerability privately.
+
 ## License
 
 MIT. By [Zaka Ullah Waheed](https://zakaullahwaheed.com).

@@ -1,0 +1,47 @@
+name: Idea for a new check
+description: Suggest something sitepulse should look for
+title: "Check idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A check answers one small question about a page, using only what a static scan can see: the HTML the server sends, the response headers, robots.txt, the sitemap or the TLS handshake. It does not run JavaScript. [CONTRIBUTING.md](https://github.com/zaka337/sitepulse/blob/main/CONTRIBUTING.md) explains how checks are written.
+  - type: textarea
+    id: question
+    attributes:
+      label: What should the check look for?
+      description: Say it as a question about one page, for example "Does the page declare its language?"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter?
+      description: What goes wrong for a site that fails it? A link to a standard, a specification or documentation helps.
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: How should it decide between pass, warning and fail?
+      description: The exact rule, and the fix you would suggest to a site that fails.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Security
+        - SEO
+        - Performance
+        - Accessibility
+        - Links
+        - Not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I would like to try writing this check myself

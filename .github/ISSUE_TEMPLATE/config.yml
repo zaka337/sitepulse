@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/zaka337/sitepulse/security/policy
+    about: Please report vulnerabilities privately, as the security policy describes, not in a public issue.

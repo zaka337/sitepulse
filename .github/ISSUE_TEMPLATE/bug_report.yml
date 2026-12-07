@@ -1,0 +1,52 @@
+name: Bug report
+description: A check gave a wrong result, the tool failed, or the output is confusing
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Please do not post anything private here. For a security problem, see the [security policy](https://github.com/zaka337/sitepulse/security/policy) instead.
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you run sitepulse?
+      options:
+        - Command line (npx sitepulse)
+        - MCP server in an AI assistant
+        - As a library (import)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `npx sitepulse --version`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: address
+    attributes:
+      label: Address that was scanned
+      description: A public address helps me reproduce the problem. Leave this empty if the site is private.
+      placeholder: https://example.com
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Paste the line from the report, or the error message.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node.js version and operating system
+      placeholder: Node.js 22, Windows 11
