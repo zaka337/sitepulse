@@ -1,6 +1,6 @@
 # sitepulse
 
-[![Sitepulse MCP server on mcprush](https://mcprush.com/badge/sitepulse-mcp/compact.svg)](https://mcprush.com/to/sitepulse-mcp?ref=badge)
+[![Sitepulse MCP server](https://mcprush.com/badge/sitepulse-mcp/card.svg)](https://mcprush.com/to/sitepulse-mcp?ref=badge)
 
 A quick health check for any website. One command (or one tool call from an AI assistant) fetches a page and tells you, with a score and a fix for each finding:
 
