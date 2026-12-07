@@ -2,6 +2,8 @@
 
 [![Sitepulse MCP server](https://mcprush.com/badge/sitepulse-mcp/card.svg)](https://mcprush.com/to/sitepulse-mcp?ref=badge)
 
+[![zaka337/sitepulse MCP server](https://glama.ai/mcp/servers/zaka337/sitepulse/badges/score.svg)](https://glama.ai/mcp/servers/zaka337/sitepulse)
+
 A quick health check for any website. One command (or one tool call from an AI assistant) fetches a page and tells you, with a score and a fix for each finding:
 
 - **Security**: HTTPS, HSTS, Content-Security-Policy, clickjacking and MIME-sniffing protection, cookie flags, mixed content, post-quantum key exchange
