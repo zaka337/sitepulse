@@ -28,13 +28,13 @@ const server = new McpServer(
 );
 
 const issueShape = z.object({
-  id: z.string(),
-  category: z.enum(CATEGORIES),
-  title: z.string(),
-  status: z.enum(["warn", "fail"]),
-  message: z.string(),
-  fix: z.string().optional(),
-  details: z.array(z.string()).optional(),
+  id: z.string().describe("The check's id, as listed by list_checks"),
+  category: z.enum(CATEGORIES).describe("The category the check belongs to"),
+  title: z.string().describe("What the check looks at, in a few words"),
+  status: z.enum(["warn", "fail"]).describe("warn means worth a look, fail means a problem"),
+  message: z.string().describe("What was found on this page"),
+  fix: z.string().optional().describe("What to change, in plain words"),
+  details: z.array(z.string()).optional().describe("Examples or extra facts, for example the first few links that were broken"),
 });
 
 server.registerTool(
@@ -42,20 +42,33 @@ server.registerTool(
   {
     title: "Scan a website",
     description:
-      "Check a website's health in a few seconds: security headers (HTTPS, HSTS, CSP...), SEO basics (title, description, headings, sitemap...), performance hints (response time, compression), accessibility basics (alt text, labels, headings) and broken links. Returns a 0-100 score, a grade, and every problem found with a suggested fix. Read-only.",
+      `Scan one web page and return a health score from 0 to 100, a letter grade, and each problem found with a suggested fix. Runs ${CHECKS.length} read-only checks: ` +
+      "security (HTTPS, HSTS, Content-Security-Policy and other headers, cookies, post-quantum key exchange), SEO (title, description, headings, robots.txt, sitemap), " +
+      "performance (response time, compression, page size), accessibility (alt text, form labels, heading order) and a sample of the page's links. " +
+      "Makes a few requests to the site (the page, robots.txt, the sitemap, some links, one TLS connection), changes nothing, and does not run JavaScript, so a page built in the browser is seen as its empty shell. " +
+      "Stops after about 15 seconds. Refuses local and private network addresses, with an error that says why. An unreachable site is not an error: it comes back as a score of 0. " +
+      "These are automatic checks, not a full audit; list_checks shows exactly what is checked.",
     inputSchema: {
-      url: z.string().min(1).describe("The page to check, for example https://example.com or just example.com"),
-      categories: z.array(z.enum(CATEGORIES)).optional().describe("Only run these categories (default: all)"),
-      maxLinks: z.number().int().min(0).max(30).optional().describe("How many links on the page to test (default 12, 0 turns link checking off)"),
+      url: z
+        .string()
+        .min(1)
+        .describe("The page to scan: a full address such as https://example.com/pricing, or just a host name such as example.com (https is assumed). Only http and https on ports 80 and 443; addresses with a user name or password are refused."),
+      categories: z
+        .array(z.enum(CATEGORIES))
+        .optional()
+        .describe("Run only these categories. Leave it out to run them all. A category that was not run has a null score."),
+      maxLinks: z.number().int().min(0).max(30).optional().describe("How many links on the page to test, from 0 to 30 (default 12). 0 turns the link check off."),
     },
     outputSchema: {
-      finalUrl: z.string(),
-      score: z.number(),
-      grade: z.string(),
-      summary: z.object({ pass: z.number(), warn: z.number(), fail: z.number(), skip: z.number() }),
-      categoryScores: z.record(z.string(), z.number().nullable()),
-      issues: z.array(issueShape),
-      notes: z.array(z.string()),
+      finalUrl: z.string().describe("The address that was scanned, after redirects"),
+      score: z.number().describe("Health score from 0 to 100: points earned out of points possible"),
+      grade: z.string().describe("Letter grade: A from 90, B from 80, C from 70, D from 55, otherwise F"),
+      summary: z
+        .object({ pass: z.number(), warn: z.number(), fail: z.number(), skip: z.number() })
+        .describe("How many checks passed, warned, failed, or were skipped because they did not apply or could not run"),
+      categoryScores: z.record(z.string(), z.number().nullable()).describe("Score from 0 to 100 for each category, or null when the category was not run or none of its checks applied"),
+      issues: z.array(issueShape).describe("Only the checks that warned or failed, each with what was found and how to fix it"),
+      notes: z.array(z.string()).describe("Remarks about the scan itself, for example that only the first part of a very large page was read"),
     },
     annotations: { title: "Scan a website", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
@@ -88,7 +101,9 @@ server.registerTool(
   "list_checks",
   {
     title: "List the checks",
-    description: "List every check scan_website runs: its id, category, weight in the score, and what it looks at.",
+    description:
+      "List every check that scan_website runs, one per line: its id, category, weight in the score (a higher weight moves the score more), title, and what it looks at. " +
+      "Takes no arguments and makes no requests. Use it to explain a finding, or to see what a scan covers before running one.",
     inputSchema: {},
     annotations: { title: "List the checks", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },

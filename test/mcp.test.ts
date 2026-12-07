@@ -62,6 +62,20 @@ describe("the server describes itself", () => {
     expect(Object.keys(scanTool.inputSchema.properties ?? {}).sort()).toEqual(["categories", "maxLinks", "url"]);
     expect(Object.keys(scanTool.outputSchema?.properties ?? {}).sort()).toEqual(["categoryScores", "finalUrl", "grade", "issues", "notes", "score", "summary"]);
   });
+
+  it("says what every parameter and every output field means (assistants choose and call tools from these texts)", async () => {
+    const { tools } = await open.listTools();
+    type Props = Record<string, { description?: string }>;
+    for (const t of tools) {
+      for (const [name, schema] of Object.entries((t.inputSchema.properties ?? {}) as Props)) expect(schema.description, `${t.name} parameter ${name}`).toBeTruthy();
+      for (const [name, schema] of Object.entries((t.outputSchema?.properties ?? {}) as Props)) expect(schema.description, `${t.name} output ${name}`).toBeTruthy();
+    }
+  });
+
+  it("states how many checks a scan runs, and that number is the real one", async () => {
+    const scanTool = (await open.listTools()).tools.find((t) => t.name === "scan_website")!;
+    expect(scanTool.description).toContain(`Runs ${CHECKS.length} read-only checks`);
+  });
 });
 
 describe("list_checks", () => {
